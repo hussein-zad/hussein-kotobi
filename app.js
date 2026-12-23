@@ -444,6 +444,7 @@
       startPlayback(book, ch, url);
       afterStart(book, ch);
     }).catch(function () {
+      try { audio.pause(); } catch (e) {}
       nowTitle.textContent = "تعذّر تجهيز الصوت";
       var offline = ("onLine" in navigator) && !navigator.onLine;
       showProblem(offline
