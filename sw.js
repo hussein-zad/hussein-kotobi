@@ -1,4 +1,4 @@
-var CACHE = 'kotobi-v7';
+var CACHE = 'kotobi-v8';
 var SHELL = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icon.svg', 'chapters.json'];
 self.addEventListener('install', function (e) {
   self.skipWaiting();
