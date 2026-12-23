@@ -263,7 +263,7 @@
     } else audio.pause();
   }
 
-  audio.addEventListener("play", function () { playBtn.textContent = "❚❚"; clearProblem(); });
+  audio.addEventListener("play", function () { playBtn.textContent = "❚❚"; clearProblem(); if (current) nowTitle.textContent = current.ch.title; });
   audio.addEventListener("pause", function () { playBtn.textContent = "▶"; });
   audio.addEventListener("timeupdate", function () {
     if (audio.duration) {
