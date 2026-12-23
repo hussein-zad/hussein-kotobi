@@ -199,15 +199,15 @@
       btn.disabled = true;
       btn.textContent = "بينزّل…";
     } else if (all) {
-      btn.hidden = true;
+      btn.style.display = "none";
       btn.disabled = false;
     } else {
-      btn.hidden = false;
+      btn.style.display = "";
       btn.disabled = false;
       btn.textContent = n ? "كمّل التحميل (" + arNum(n) + " من " + arNum(total) + ")" : "حمّل كل الصوت";
     }
-    if (clr) clr.hidden = !(n > 0 && !bulk.running);
-    if (bar) bar.hidden = !(bulk.running || (n > 0 && !all));
+    if (clr) clr.style.display = (n > 0 && !bulk.running) ? "" : "none";
+    if (bar) bar.style.display = (bulk.running || (n > 0 && !all)) ? "" : "none";
     if (fill) fill.style.width = (total ? Math.round(n * 100 / total) : 0) + "%";
     if (!bulk.running) {
       if (all) st.textContent = "كل الصوت محفوظ — يشتغل بدون نت";
@@ -327,7 +327,7 @@
 
     var bar = document.createElement("div");
     bar.id = "bulkBar";
-    bar.hidden = true;
+    bar.style.display = "none";
     bar.setAttribute("style", "height:6px;background:rgba(184,145,42,.2);border-radius:99px;overflow:hidden;margin-top:8px");
     var fill = document.createElement("div");
     fill.id = "bulkFill";
@@ -338,7 +338,7 @@
     clr.className = "install";
     clr.id = "bulkClear";
     clr.type = "button";
-    clr.hidden = true;
+    clr.style.display = "none";
     clr.textContent = "امسح الصوت المحفوظ (مساحة)";
     clr.setAttribute("style", "margin-top:10px;background:none;border:1px solid rgba(138,122,99,.45);color:#8a7a63;font-weight:600;font-size:13px;padding:10px");
     clr.addEventListener("click", clearBulk);
