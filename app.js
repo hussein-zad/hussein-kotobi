@@ -1,17 +1,16 @@
 (function () {
   "use strict";
   var audio = document.getElementById("audio");
-  var chaptersEl = document.getElementById("chapters");
+  var booksEl = document.getElementById("books");
   var playBtn = document.getElementById("playBtn");
   var seek = document.getElementById("seek");
   var curEl = document.getElementById("cur");
   var durEl = document.getElementById("dur");
   var nowTitle = document.getElementById("nowTitle");
   var speedBtn = document.getElementById("speedBtn");
-  var metaEl = document.getElementById("bookMeta");
   var installBtn = document.getElementById("installBtn");
 
-  var data = { book: {}, chapters: [] };
+  var data = { books: [] };
   var current = null;
   var speeds = [1, 1.25, 1.5, 0.85];
   var speedIdx = 0;
@@ -24,29 +23,62 @@
   function store(k, v) { try { localStorage.setItem("kotobi." + k, JSON.stringify(v)); } catch (e) {} }
   function load(k, d) { try { var v = localStorage.getItem("kotobi." + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
 
+  function allChapters() {
+    var out = [];
+    data.books.forEach(function (b) { b.chapters.forEach(function (c) { out.push(c); }); });
+    return out;
+  }
+
   function render() {
-    metaEl.textContent = data.chapters.length + " فصل · حوالي " + Math.round(data.book.minutes || 0) + " دقيقة";
-    chaptersEl.innerHTML = "";
-    data.chapters.forEach(function (ch, i) {
-      var el = document.createElement("div");
-      el.className = "ch";
-      el.innerHTML = '<div class="num">' + (i + 1) + '</div>' +
-        '<div class="body"><b>' + ch.title + '</b><div class="t">' + ch.minutes + ' دقيقة</div></div>' +
-        '<button class="dl" title="حمّل الصوت" aria-label="حمّل الصوت">↓</button>' +
-        '<button class="play" aria-label="تشغيل">▶</button>';
-      el.querySelector(".play").addEventListener("click", function () { play(ch.id); });
-      el.querySelector(".dl").addEventListener("click", function (e) {
-        e.stopPropagation();
-        downloadChapter(ch);
+    booksEl.innerHTML = "";
+    data.books.forEach(function (book) {
+      var sec = document.createElement("section");
+      sec.className = "bookblock";
+      var total = 0;
+      book.chapters.forEach(function (c) { total += (c.minutes || 0); });
+      var head = document.createElement("div");
+      head.className = "book";
+      head.innerHTML = '<div class="cover"><span>' + book.cover + '</span></div>' +
+        '<div><h2>' + book.title + '</h2><div class="meta">' +
+        book.chapters.length + ' فصل · حوالي ' + Math.round(total) + ' دقيقة</div></div>';
+      sec.appendChild(head);
+
+      var bar = document.createElement("div");
+      bar.className = "sec-title";
+      bar.innerHTML = '<h3>الفصول</h3><a href="#" class="dlall">حمّل كل الصوت</a>';
+      sec.appendChild(bar);
+
+      var list = document.createElement("div");
+      list.className = "chapters";
+      book.chapters.forEach(function (ch, i) {
+        var el = document.createElement("div");
+        el.className = "ch";
+        el.innerHTML = '<div class="num">' + (i + 1) + '</div>' +
+          '<div class="body"><b>' + ch.title + '</b><div class="t">' + ch.minutes + ' دقيقة</div></div>' +
+          '<button class="dl" title="حمّل الصوت" aria-label="حمّل الصوت">↓</button>' +
+          '<button class="play" aria-label="تشغيل">▶</button>';
+        el.querySelector(".play").addEventListener("click", function () { play(book, ch); });
+        el.querySelector(".dl").addEventListener("click", function (e) {
+          e.stopPropagation();
+          downloadChapter(book, ch);
+        });
+        el.dataset.id = book.id + "/" + ch.id;
+        list.appendChild(el);
       });
-      el.dataset.id = ch.id;
-      chaptersEl.appendChild(el);
+      sec.appendChild(list);
+      bar.querySelector(".dlall").addEventListener("click", function (e) {
+        e.preventDefault();
+        book.chapters.forEach(function (ch, i) {
+          setTimeout(function () { downloadChapter(book, ch); }, i * 1200);
+        });
+      });
+      booksEl.appendChild(sec);
     });
   }
 
-  function markActive(id) {
-    Array.prototype.forEach.call(chaptersEl.children, function (el) {
-      el.classList.toggle("active", el.dataset.id === id);
+  function markActive(key) {
+    Array.prototype.forEach.call(document.querySelectorAll(".ch"), function (el) {
+      el.classList.toggle("active", el.dataset.id === key);
     });
   }
 
@@ -56,8 +88,9 @@
     for (var i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
     return new Blob([bytes], {type: type || "audio/mpeg"});
   }
-  function loadChapter(ch) {
-    if (BLOBS[ch.id]) return Promise.resolve(BLOBS[ch.id]);
+  function loadChapter(book, ch) {
+    var key = book.id + "/" + ch.id;
+    if (BLOBS[key]) return Promise.resolve(BLOBS[key]);
     nowTitle.textContent = "بنجهّز الصوت…";
     function grab(path) {
       return fetch(path).then(function (r) {
@@ -65,25 +98,26 @@
         return r.json();
       });
     }
-    return grab("audio/" + ch.id + ".json").catch(function () { return grab(ch.id + ".json"); }).then(function (j) {
-      var blob = b64ToBlob(j.b64);
-      var url = URL.createObjectURL(blob);
-      BLOBS[ch.id] = url;
-      return url;
-    });
+    return grab("audio/" + book.id + "-" + ch.id + ".json")
+      .catch(function () { return grab("audio/" + ch.id + ".json"); })
+      .then(function (j) {
+        var blob = b64ToBlob(j.b64);
+        var url = URL.createObjectURL(blob);
+        BLOBS[key] = url;
+        return url;
+      });
   }
 
-  function play(id) {
-    var ch = data.chapters.filter(function (c) { return c.id === id; })[0];
-    if (!ch) return;
-    if (current && current.id === id) { toggle(); return; }
-    current = ch;
-    markActive(id);
+  function play(book, ch) {
+    var key = book.id + "/" + ch.id;
+    if (current && current.key === key) { toggle(); return; }
+    current = { key: key, book: book, ch: ch };
+    markActive(key);
     nowTitle.textContent = ch.title;
-    loadChapter(ch).then(function (url) {
+    loadChapter(book, ch).then(function (url) {
       nowTitle.textContent = ch.title;
       audio.src = url;
-      var pos = load("pos." + ch.id, 0);
+      var pos = load("pos." + key, 0);
       if (pos) { try { audio.currentTime = pos; } catch (e) {} }
       audio.play().catch(function () {});
     }).catch(function () {
@@ -91,16 +125,16 @@
     });
   }
 
-  function downloadChapter(ch) {
-    loadChapter(ch).then(function (url) {
+  function downloadChapter(book, ch) {
+    loadChapter(book, ch).then(function (url) {
       var a = document.createElement("a");
-      a.href = url; a.download = ch.id + ".mp3";
+      a.href = url; a.download = book.id + "-" + ch.id + ".mp3";
       document.body.appendChild(a); a.click(); a.remove();
     }).catch(function () {});
   }
 
   function toggle() {
-    if (!audio.src) { if (data.chapters[0]) play(data.chapters[0].id); return; }
+    if (!audio.src) { var first = allChapters()[0]; if (first) play(first.book, first.ch); return; }
     if (audio.paused) audio.play().catch(function () {}); else audio.pause();
   }
 
@@ -112,11 +146,13 @@
       durEl.textContent = fmt(audio.duration);
     }
     curEl.textContent = fmt(audio.currentTime);
-    if (current) store("pos." + current.id, audio.currentTime);
+    if (current) store("pos." + current.key, audio.currentTime);
   });
   audio.addEventListener("ended", function () {
-    var idx = data.chapters.findIndex(function (c) { return current && c.id === current.id; });
-    if (idx >= 0 && idx + 1 < data.chapters.length) play(data.chapters[idx + 1].id);
+    var flat = [];
+    data.books.forEach(function (b) { b.chapters.forEach(function (c) { flat.push({ book: b, ch: c, key: b.id + "/" + c.id }); }); });
+    var idx = flat.findIndex(function (x) { return current && x.key === current.key; });
+    if (idx >= 0 && idx + 1 < flat.length) play(flat[idx + 1].book, flat[idx + 1].ch);
   });
   audio.addEventListener("error", function () {
     if (audio.src) nowTitle.textContent = "تعذّر تحميل الصوت — جرّب تاني";
@@ -134,12 +170,6 @@
     speedBtn.textContent = (speeds[speedIdx] === 1 ? "١" : speeds[speedIdx]) + "×";
     store("speed", speeds[speedIdx]);
   });
-  document.getElementById("dlAll").addEventListener("click", function (e) {
-    e.preventDefault();
-    data.chapters.forEach(function (ch, i) {
-      setTimeout(function () { downloadChapter(ch); }, i * 1200);
-    });
-  });
 
   var savedSpeed = load("speed", 1);
   audio.playbackRate = savedSpeed;
@@ -153,9 +183,14 @@
   });
   window.addEventListener("appinstalled", function () { installBtn.hidden = true; });
 
-  fetch("chapters.json").then(function (r) { return r.json(); }).then(function (d) {
+  fetch("books.json").then(function (r) { return r.json(); }).then(function (d) {
     data = d; render();
-  }).catch(function () { metaEl.textContent = "تعذّر تحميل قائمة الفصول"; });
+  }).catch(function () {
+    fetch("chapters.json").then(function (r) { return r.json(); }).then(function (d) {
+      data = { books: [{ id: "talaq", cover: "دراسة حول ظاهرة الطلاق", title: d.book.title, chapters: d.chapters }] };
+      render();
+    }).catch(function () { booksEl.textContent = "تعذّر تحميل قائمة الكتب"; });
+  });
 
   if ("serviceWorker" in navigator && location.protocol.indexOf("http") === 0) {
     window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
