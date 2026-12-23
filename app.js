@@ -46,7 +46,7 @@
 
       var bar = document.createElement("div");
       bar.className = "sec-title";
-      bar.innerHTML = '<h3>الفصول</h3><a href="#" class="dlall">حمّل كل الصوت</a>';
+      bar.innerHTML = '<h3>الفصول</h3><a href="#" class="dlall">حمّل الفصول ملفات</a>';
       sec.appendChild(bar);
 
       var list = document.createElement("div");
@@ -75,6 +75,7 @@
       });
       booksEl.appendChild(sec);
     });
+    buildOfflineBox();
     warmFirst();
   }
 
@@ -92,6 +93,29 @@
     for (var i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
     return new Blob([bytes], {type: type || "audio/mpeg"});
   }
+
+  var AUDIO_CACHE = "kotaudio-v1";
+  var BULK = "bulk";
+
+  function arNum(n) {
+    var map = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"];
+    return String(n).replace(/[0-9]/g, function (d) { return map[+d]; });
+  }
+
+  function baseUrl() { return location.href.replace(/[^/]*$/, ""); }
+  function mp3Key(book, ch) { return baseUrl() + "audio/" + book.id + "-" + ch.id + ".mp3"; }
+
+  function cachedAudio(book, ch) {
+    if (!("caches" in window)) return Promise.resolve(null);
+    return caches.open(AUDIO_CACHE).then(function (c) { return c.match(mp3Key(book, ch)); })
+      .catch(function () { return null; });
+  }
+
+  function bulkDone() {
+    var d = load(BULK, null);
+    return (d && d.done) ? d.done : {};
+  }
+  function setBulkDone(d) { store(BULK, {done: d}); }
 
   function chapterUrl(book, ch) {
     return "audio/" + book.id + "-" + ch.id + ".json";
@@ -133,9 +157,17 @@
   function loadChapter(book, ch) {
     var key = book.id + "/" + ch.id;
     if (BLOBS[key]) return Promise.resolve(BLOBS[key]);
-    return fetchRaw(book, ch).then(function (t) {
-      if (!BLOBS[key]) BLOBS[key] = decodeToUrl(t);
-      return BLOBS[key];
+    return cachedAudio(book, ch).then(function (hit) {
+      if (hit) {
+        return hit.blob().then(function (b) {
+          if (!BLOBS[key]) BLOBS[key] = URL.createObjectURL(b);
+          return BLOBS[key];
+        });
+      }
+      return fetchRaw(book, ch).then(function (t) {
+        if (!BLOBS[key]) BLOBS[key] = decodeToUrl(t);
+        return BLOBS[key];
+      });
     });
   }
 
@@ -145,6 +177,181 @@
     var key = book.id + "/" + ch.id;
     if (BLOBS[key] || RAW[key]) return;
     try { fetchRaw(book, ch).catch(function () {}); } catch (e) {}
+  }
+
+  function countDone() {
+    var d = bulkDone(), n = 0;
+    allChapters().forEach(function (x) { if (d[x.book.id + "/" + x.ch.id]) n++; });
+    return n;
+  }
+
+  function updateBulkUI() {
+    var btn = document.getElementById("bulkBtn");
+    var st = document.getElementById("bulkState");
+    var bar = document.getElementById("bulkBar");
+    var fill = document.getElementById("bulkFill");
+    var clr = document.getElementById("bulkClear");
+    if (!btn || !st) return;
+    var total = allChapters().length;
+    var n = countDone();
+    var all = total > 0 && n >= total;
+    if (bulk.running) {
+      btn.disabled = true;
+      btn.textContent = "بينزّل…";
+    } else if (all) {
+      btn.hidden = true;
+      btn.disabled = false;
+    } else {
+      btn.hidden = false;
+      btn.disabled = false;
+      btn.textContent = n ? "كمّل التحميل (" + arNum(n) + " من " + arNum(total) + ")" : "حمّل كل الصوت";
+    }
+    if (clr) clr.hidden = !(n > 0 && !bulk.running);
+    if (bar) bar.hidden = !(bulk.running || (n > 0 && !all));
+    if (fill) fill.style.width = (total ? Math.round(n * 100 / total) : 0) + "%";
+    if (!bulk.running) {
+      if (all) st.textContent = "كل الصوت محفوظ — يشتغل بدون نت";
+      else if (n) st.textContent = arNum(n) + " من " + arNum(total) + " محفوظ على جهازك";
+      else st.textContent = "نزّل الصوت مرة واحدة، وبعدها يشتغل من غير نت.";
+    }
+  }
+
+  function downloadOne(book, ch) {
+    var mk = mp3Key(book, ch);
+    return caches.open(AUDIO_CACHE).then(function (c) {
+      return c.match(mk).then(function (hit) {
+        if (hit) return true;
+        function grab(path) {
+          return fetch(path, {headers: {"x-kotobi-bulk": "1"}}).then(function (r) {
+            if (!r.ok) throw new Error("http " + r.status);
+            return r.text();
+          });
+        }
+        return grab(chapterUrl(book, ch)).catch(function () { return grab(chapterUrlAlt(ch)); })
+          .then(function (t) {
+            var j = JSON.parse(t);
+            var b64 = j.b64 || j.data || j.audio;
+            if (!b64) throw new Error("no audio");
+            var blob = b64ToBlob(b64);
+            return c.put(mk, new Response(blob, {
+              headers: {
+                "Content-Type": "audio/mpeg",
+                "Content-Length": String(blob.size),
+                "Accept-Ranges": "bytes"
+              }
+            }));
+          });
+      });
+    });
+  }
+
+  var bulk = { running: false, failed: [] };
+
+  function runBulk() {
+    if (bulk.running) return;
+    var flat = allChapters();
+    var done = bulkDone();
+    var queue = flat.filter(function (x) { return !done[x.book.id + "/" + x.ch.id]; });
+    if (!queue.length) { updateBulkUI(); return; }
+    if (!("caches" in window)) {
+      showProblem("جهازك مش بيسمح بتخزين الصوت. جرّب من كروم.", false);
+      return;
+    }
+    bulk.running = true;
+    bulk.failed = [];
+    var i = 0;
+    var st = document.getElementById("bulkState");
+    function paint(current) {
+      if (!st) return;
+      st.textContent = arNum(countDone()) + " من " + arNum(flat.length) + (current ? " · " + current.ch.title : "");
+    }
+    function step() {
+      if (i >= queue.length) {
+        bulk.running = false;
+        updateBulkUI();
+        if (bulk.failed.length) {
+          var names = bulk.failed.slice(0, 3).map(function (x) { return "«" + x.ch.title + "»"; }).join("، ");
+          showProblem("خلصت، بس " + arNum(bulk.failed.length) + " فصل مش اتنزّل: " + names +
+            (bulk.failed.length > 3 ? " وغيرهم" : "") + ".", true,
+            "جرّب الفصول الناقصة", function () { runBulk(); });
+        }
+        return;
+      }
+      var x = queue[i++];
+      paint(x);
+      downloadOne(x.book, x.ch).then(function () {
+        var d = bulkDone();
+        d[x.book.id + "/" + x.ch.id] = 1;
+        setBulkDone(d);
+        updateBulkUI();
+        paint(x);
+      }).catch(function () {
+        bulk.failed.push(x);
+      }).then(function () {
+        setTimeout(step, 250);
+      });
+    }
+    step();
+  }
+
+  function clearBulk() {
+    var total = countDone();
+    if (!total) return;
+    if (!confirm("تمسح الصوت المحفوظ؟ (" + arNum(total) + " فصل) هتحتاج نت تاني عشان تسمع.")) return;
+    caches.delete(AUDIO_CACHE).then(function () {
+      store(BULK, {done: {}});
+      Object.keys(BLOBS).forEach(function (k) {
+        try { URL.revokeObjectURL(BLOBS[k]); } catch (e) {}
+        delete BLOBS[k];
+      });
+      updateBulkUI();
+    });
+  }
+
+  function buildOfflineBox() {
+    if (document.getElementById("bulkBtn")) return;
+    var main = booksEl.parentNode;
+    var anchor = main.querySelector(".note");
+    var btn = document.createElement("button");
+    btn.className = "install";
+    btn.id = "bulkBtn";
+    btn.type = "button";
+    btn.textContent = "حمّل كل الصوت";
+    btn.addEventListener("click", runBulk);
+
+    var st = document.createElement("p");
+    st.className = "note";
+    st.id = "bulkState";
+    st.style.marginTop = "10px";
+    st.textContent = "نزّل الصوت مرة واحدة، وبعدها يشتغل من غير نت.";
+
+    var bar = document.createElement("div");
+    bar.id = "bulkBar";
+    bar.hidden = true;
+    bar.setAttribute("style", "height:6px;background:rgba(184,145,42,.2);border-radius:99px;overflow:hidden;margin-top:8px");
+    var fill = document.createElement("div");
+    fill.id = "bulkFill";
+    fill.setAttribute("style", "height:100%;width:0;background:linear-gradient(90deg,#d8b23c,#b8912a);border-radius:99px;transition:width .3s");
+    bar.appendChild(fill);
+
+    var clr = document.createElement("button");
+    clr.className = "install";
+    clr.id = "bulkClear";
+    clr.type = "button";
+    clr.hidden = true;
+    clr.textContent = "امسح الصوت المحفوظ (مساحة)";
+    clr.setAttribute("style", "margin-top:10px;background:none;border:1px solid rgba(138,122,99,.45);color:#8a7a63;font-weight:600;font-size:13px;padding:10px");
+    clr.addEventListener("click", clearBulk);
+
+    if (anchor && anchor.parentNode === main) {
+      main.insertBefore(btn, anchor);
+      main.insertBefore(bar, anchor);
+      main.insertBefore(st, anchor);
+      main.insertBefore(clr, anchor);
+    } else {
+      main.appendChild(btn); main.appendChild(bar); main.appendChild(st); main.appendChild(clr);
+    }
+    updateBulkUI();
   }
 
   function warmFirst() {
@@ -170,7 +377,7 @@
     if (p) p.remove();
   }
 
-  function showProblem(msg, retry) {
+  function showProblem(msg, retry, retryLabel, retryFn) {
     clearProblem();
     var box = document.createElement("div");
     box.id = "playProblem";
@@ -180,11 +387,12 @@
     box.textContent = msg;
     if (retry) {
       var b = document.createElement("button");
-      b.textContent = "دوس هنا للتشغيل";
+      b.textContent = retryLabel || "دوس هنا للتشغيل";
       b.setAttribute("style", "display:block;width:100%;margin-top:10px;background:#fff;color:#7a1f1f;border:0;border-radius:12px;" +
         "padding:13px 16px;font:800 17px/1.2 system-ui,-apple-system,'Segoe UI',Tahoma,sans-serif");
       b.addEventListener("click", function () {
         clearProblem();
+        if (retryFn) { retryFn(); return; }
         audio.play().catch(function (e) { playFailed(e); });
       });
       box.appendChild(b);
@@ -237,7 +445,11 @@
       afterStart(book, ch);
     }).catch(function () {
       nowTitle.textContent = "تعذّر تجهيز الصوت";
-      showProblem("مش قادر أنزّل الصوت. اتأكد من النت وجرّب تاني.", true);
+      var offline = ("onLine" in navigator) && !navigator.onLine;
+      showProblem(offline
+        ? '«' + ch.title + '» مش محفوظ على جهازك — محتاج نت عشان تسمعه، أو حمّله من «حمّل كل الصوت».'
+        : 'مش قادر أنزّل صوت «' + ch.title + '». اتأكد من النت وجرّب تاني.', true,
+        "جرّب الفصل ده تاني", function () { delete RAW[key]; play(book, ch); });
     });
   }
 
