@@ -1,0 +1,56 @@
+ <!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2a1f0e">
+<title>كتبي صوتية – أ. حسين أيمن محمد</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="كتبي صوتية">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>كتبي صوتية</h1>
+  <div class="sub">من إعداد أ. حسين أيمن محمد</div>
+</header>
+
+<main>
+  <section class="book">
+    <div class="cover"><span>دراسة حول ظاهرة الطلاق</span></div>
+    <div>
+      <h2>دراسة حول ظاهرة الطلاق في المجتمع المصري</h2>
+      <div class="meta" id="bookMeta">جارٍ التحميل…</div>
+    </div>
+  </section>
+
+  <div class="sec-title">
+    <h3>الفصول</h3>
+    <a href="#" id="dlAll">حمّل كل الصوت</a>
+  </div>
+  <div id="chapters"></div>
+
+  <button class="install" id="installBtn" hidden>ثبّت التطبيق على الشاشة</button>
+  <p class="note">الصوت بيتحفظ على جهازك أول مرة تسمعه، وبعدها بيشتغل بدون إنترنت.</p>
+  <p class="foot">من إعداد أ. حسين أيمن محمد</p>
+</main>
+
+<div class="player">
+  <div class="row1">
+    <button class="pbtn" id="playBtn" aria-label="تشغيل">▶</button>
+    <button class="pbtn sm" id="back15" aria-label="رجوع ١٥ ثانية">−١٥</button>
+    <div class="title" id="nowTitle">اختر فصلًا للبدء</div>
+    <button class="pbtn sm" id="fwd15" aria-label="تقديم ١٥ ثانية">+١٥</button>
+    <button class="pbtn sm" id="speedBtn" aria-label="السرعة">١×</button>
+  </div>
+  <input type="range" id="seek" min="0" max="1000" value="0" aria-label="التقدم">
+  <div class="times"><span id="cur">٠:٠٠</span><span id="dur">٠:٠٠</span></div>
+</div>
+
+<audio id="audio" preload="metadata"></audio>
+<script src="app.js"></script>
+</body>
+</html>
