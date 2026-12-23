@@ -175,7 +175,7 @@
    "id": "tammi",
    "cover": "كيف تنمي عقلك",
    "title": "كيف تنمي عقلك من منظور نفسي",
-   "minutes": 82,
+   "minutes": 85,
    "chapters": [
     {
      "id": "tm-01",
@@ -185,7 +185,7 @@
     {
      "id": "tm-02",
      "title": "الجزء 2",
-     "minutes": 2
+     "minutes": 1
     },
     {
      "id": "tm-03",
@@ -240,7 +240,7 @@
     {
      "id": "tm-13",
      "title": "الجزء 13",
-     "minutes": 3
+     "minutes": 5
     },
     {
      "id": "tm-14",
@@ -280,7 +280,7 @@
     {
      "id": "tm-21",
      "title": "الجزء 21",
-     "minutes": 3
+     "minutes": 4
     },
     {
      "id": "tm-22",
@@ -305,7 +305,7 @@
     {
      "id": "tm-26",
      "title": "الجزء 26",
-     "minutes": 3
+     "minutes": 4
     },
     {
      "id": "tm-27",
@@ -320,12 +320,12 @@
     {
      "id": "tm-29",
      "title": "الجزء 29",
-     "minutes": 3
+     "minutes": 2
     },
     {
      "id": "tm-30",
      "title": "الجزء 30",
-     "minutes": 4
+     "minutes": 5
     }
    ]
   }
