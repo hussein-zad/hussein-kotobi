@@ -36,6 +36,7 @@
       sec.className = "bookblock";
       var total = 0;
       book.chapters.forEach(function (c) { total += (c.minutes || 0); });
+      if (book.minutes) total = book.minutes;
       var head = document.createElement("div");
       head.className = "book";
       head.innerHTML = '<div class="cover"><span>' + book.cover + '</span></div>' +
