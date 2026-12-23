@@ -59,10 +59,13 @@
   function loadChapter(ch) {
     if (BLOBS[ch.id]) return Promise.resolve(BLOBS[ch.id]);
     nowTitle.textContent = "بنجهّز الصوت…";
-    return fetch("audio/" + ch.id + ".json").then(function (r) {
-      if (!r.ok) throw new Error("http " + r.status);
-      return r.json();
-    }).then(function (j) {
+    function grab(path) {
+      return fetch(path).then(function (r) {
+        if (!r.ok) throw new Error("http " + r.status);
+        return r.json();
+      });
+    }
+    return grab("audio/" + ch.id + ".json").catch(function () { return grab(ch.id + ".json"); }).then(function (j) {
       var blob = b64ToBlob(j.b64);
       var url = URL.createObjectURL(blob);
       BLOBS[ch.id] = url;
