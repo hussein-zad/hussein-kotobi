@@ -25,7 +25,7 @@
 
   function allChapters() {
     var out = [];
-    data.books.forEach(function (b) { b.chapters.forEach(function (c) { out.push(c); }); });
+    data.books.forEach(function (b) { b.chapters.forEach(function (c) { out.push({ book: b, ch: c }); }); });
     return out;
   }
 
@@ -75,6 +75,7 @@
       });
       booksEl.appendChild(sec);
     });
+    warmFirst();
   }
 
   function markActive(key) {
@@ -84,46 +85,165 @@
   }
 
   var BLOBS = {};
+  var RAW = {};
+
   function b64ToBlob(b64, type) {
     var bin = atob(b64), len = bin.length, bytes = new Uint8Array(len);
     for (var i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
     return new Blob([bytes], {type: type || "audio/mpeg"});
   }
+
+  function chapterUrl(book, ch) {
+    return "audio/" + book.id + "-" + ch.id + ".json";
+  }
+  function chapterUrlAlt(ch) {
+    return "audio/" + ch.id + ".json";
+  }
+
+  /* يجيب نص الـJSON ويحفظه في الرام، عشان لو المستخدم دوس تاني يبقى جاهز فورًا */
+  function fetchRaw(book, ch) {
+    var key = book.id + "/" + ch.id;
+    if (RAW[key]) return RAW[key];
+    var p = fetch(chapterUrl(book, ch)).then(function (r) {
+      if (!r.ok) throw new Error("http " + r.status);
+      return r.text();
+    }).catch(function () {
+      return fetch(chapterUrlAlt(ch)).then(function (r) {
+        if (!r.ok) throw new Error("http " + r.status);
+        return r.text();
+      });
+    }).then(function (t) {
+      RAW[key] = Promise.resolve(t);
+      return t;
+    }).catch(function (e) {
+      delete RAW[key];
+      throw e;
+    });
+    RAW[key] = p;
+    return p;
+  }
+
+  function decodeToUrl(rawText) {
+    var j = JSON.parse(rawText);
+    var b64 = j.b64 || j.data || j.audio;
+    if (!b64) throw new Error("no audio");
+    return URL.createObjectURL(b64ToBlob(b64));
+  }
+
   function loadChapter(book, ch) {
     var key = book.id + "/" + ch.id;
     if (BLOBS[key]) return Promise.resolve(BLOBS[key]);
-    nowTitle.textContent = "بنجهّز الصوت…";
-    function grab(path) {
-      return fetch(path).then(function (r) {
-        if (!r.ok) throw new Error("http " + r.status);
-        return r.json();
-      });
+    return fetchRaw(book, ch).then(function (t) {
+      if (!BLOBS[key]) BLOBS[key] = decodeToUrl(t);
+      return BLOBS[key];
+    });
+  }
+
+  /* تحميل هادي لأول فصل، عشان أول دوسة تبقى جاهزة */
+  function warm(book, ch) {
+    if (!book || !ch) return;
+    var key = book.id + "/" + ch.id;
+    if (BLOBS[key] || RAW[key]) return;
+    try { fetchRaw(book, ch).catch(function () {}); } catch (e) {}
+  }
+
+  function warmFirst() {
+    var flat = allChapters();
+    if (!flat.length) return;
+    setTimeout(function () {
+      warm(flat[0].book, flat[0].ch);
+    }, 1500);
+  }
+
+  function nextOf(book, ch) {
+    var flat = allChapters();
+    for (var i = 0; i < flat.length; i++) {
+      if (flat[i].book.id === book.id && flat[i].ch.id === ch.id) {
+        return flat[i + 1] || null;
+      }
     }
-    return grab("audio/" + book.id + "-" + ch.id + ".json")
-      .catch(function () { return grab("audio/" + ch.id + ".json"); })
-      .then(function (j) {
-        var blob = b64ToBlob(j.b64);
-        var url = URL.createObjectURL(blob);
-        BLOBS[key] = url;
-        return url;
+    return null;
+  }
+
+  function clearProblem() {
+    var p = document.getElementById("playProblem");
+    if (p) p.remove();
+  }
+
+  function showProblem(msg, retry) {
+    clearProblem();
+    var box = document.createElement("div");
+    box.id = "playProblem";
+    box.setAttribute("style", "position:fixed;left:12px;right:12px;bottom:calc(78px + env(safe-area-inset-bottom));z-index:2147483000;" +
+      "background:#7a1f1f;color:#fff;border-radius:16px;padding:14px 16px;font:600 15px/1.5 system-ui,-apple-system,'Segoe UI',Tahoma,sans-serif;" +
+      "box-shadow:0 10px 26px rgba(0,0,0,.32);direction:rtl;text-align:center");
+    box.textContent = msg;
+    if (retry) {
+      var b = document.createElement("button");
+      b.textContent = "دوس هنا للتشغيل";
+      b.setAttribute("style", "display:block;width:100%;margin-top:10px;background:#fff;color:#7a1f1f;border:0;border-radius:12px;" +
+        "padding:13px 16px;font:800 17px/1.2 system-ui,-apple-system,'Segoe UI',Tahoma,sans-serif");
+      b.addEventListener("click", function () {
+        clearProblem();
+        audio.play().catch(function (e) { playFailed(e); });
       });
+      box.appendChild(b);
+    }
+    document.body.appendChild(box);
+  }
+
+  function playFailed(e) {
+    var name = (e && e.name) || "";
+    var code = audio.error ? audio.error.code : 0;
+    if (name === "NotAllowedError") {
+      nowTitle.textContent = "الصوت جاهز — محتاج دوسة تانية";
+      showProblem("المتصفح مش سامح يشغّل الصوت لوحده. دوس الزرار اللي تحت وهتلاقيه شغال.", true);
+      return;
+    }
+    if (code === 4 || name === "NotSupportedError") {
+      nowTitle.textContent = "تعذّر تحميل الصوت";
+      showProblem("الصوت مش بيتحمّل دلوقتي. اتأكد من النت وجرّب تاني، أو حمّل الفصل من زرار ↓.", true);
+      return;
+    }
+    nowTitle.textContent = "الصوت مش شغال";
+    showProblem("حصلت مشكلة في التشغيل (" + (name || code || "خطأ") + "). دوس الزرار وجرّب تاني.", true);
+  }
+
+  function startPlayback(book, ch, url) {
+    nowTitle.textContent = ch.title;
+    audio.src = url;
+    var key = book.id + "/" + ch.id;
+    var pos = load("pos." + key, 0);
+    if (pos && pos > 3) { try { audio.currentTime = pos; } catch (e) {} }
+    var p;
+    try { p = audio.play(); } catch (e) { playFailed(e); return; }
+    if (p && p.catch) p.catch(function (e) { playFailed(e); });
   }
 
   function play(book, ch) {
     var key = book.id + "/" + ch.id;
-    if (current && current.key === key) { toggle(); return; }
+    if (current && current.key === key && BLOBS[key]) { toggle(); return; }
+    clearProblem();
     current = { key: key, book: book, ch: ch };
     markActive(key);
     nowTitle.textContent = ch.title;
+
+    if (BLOBS[key]) { startPlayback(book, ch, BLOBS[key]); afterStart(book, ch); return; }
+
+    nowTitle.textContent = "بنجهّز الصوت…";
     loadChapter(book, ch).then(function (url) {
-      nowTitle.textContent = ch.title;
-      audio.src = url;
-      var pos = load("pos." + key, 0);
-      if (pos) { try { audio.currentTime = pos; } catch (e) {} }
-      audio.play().catch(function () {});
+      if (!current || current.key !== key) return;
+      startPlayback(book, ch, url);
+      afterStart(book, ch);
     }).catch(function () {
-      nowTitle.textContent = "تعذّر تجهيز الصوت — جرّب تاني";
+      nowTitle.textContent = "تعذّر تجهيز الصوت";
+      showProblem("مش قادر أنزّل الصوت. اتأكد من النت وجرّب تاني.", true);
     });
+  }
+
+  function afterStart(book, ch) {
+    var n = nextOf(book, ch);
+    if (n) setTimeout(function () { warm(n.book, n.ch); }, 4000);
   }
 
   function downloadChapter(book, ch) {
@@ -136,10 +256,14 @@
 
   function toggle() {
     if (!audio.src) { var first = allChapters()[0]; if (first) play(first.book, first.ch); return; }
-    if (audio.paused) audio.play().catch(function () {}); else audio.pause();
+    if (audio.paused) {
+      var p;
+      try { p = audio.play(); } catch (e) { playFailed(e); return; }
+      if (p && p.catch) p.catch(function (e) { playFailed(e); });
+    } else audio.pause();
   }
 
-  audio.addEventListener("play", function () { playBtn.textContent = "❚❚"; });
+  audio.addEventListener("play", function () { playBtn.textContent = "❚❚"; clearProblem(); });
   audio.addEventListener("pause", function () { playBtn.textContent = "▶"; });
   audio.addEventListener("timeupdate", function () {
     if (audio.duration) {
@@ -150,13 +274,17 @@
     if (current) store("pos." + current.key, audio.currentTime);
   });
   audio.addEventListener("ended", function () {
-    var flat = [];
-    data.books.forEach(function (b) { b.chapters.forEach(function (c) { flat.push({ book: b, ch: c, key: b.id + "/" + c.id }); }); });
-    var idx = flat.findIndex(function (x) { return current && x.key === current.key; });
+    var flat = allChapters();
+    var idx = -1;
+    for (var i = 0; i < flat.length; i++) {
+      if (current && flat[i].book.id === current.book.id && flat[i].ch.id === current.ch.id) { idx = i; break; }
+    }
     if (idx >= 0 && idx + 1 < flat.length) play(flat[idx + 1].book, flat[idx + 1].ch);
   });
   audio.addEventListener("error", function () {
-    if (audio.src) nowTitle.textContent = "تعذّر تحميل الصوت — جرّب تاني";
+    if (!audio.src) return;
+    nowTitle.textContent = "تعذّر تحميل الصوت";
+    showProblem("الصوت مش بيتحمّل دلوقتي. اتأكد من النت وجرّب تاني، أو حمّل الفصل من زرار ↓.", true);
   });
 
   playBtn.addEventListener("click", toggle);
@@ -173,6 +301,7 @@
   });
 
   var savedSpeed = load("speed", 1);
+  if (typeof savedSpeed !== "number" || !isFinite(savedSpeed) || savedSpeed <= 0) savedSpeed = 1;
   audio.playbackRate = savedSpeed;
   speedBtn.textContent = (savedSpeed === 1 ? "١" : savedSpeed) + "×";
 
