@@ -212,7 +212,7 @@
     if (!bulk.running) {
       if (all) st.textContent = "كل الصوت محفوظ — يشتغل بدون نت";
       else if (n) st.textContent = arNum(n) + " من " + arNum(total) + " محفوظ على جهازك";
-      else st.textContent = "نزّل الصوت مرة واحدة، وبعدها يشتغل من غير نت.";
+      else st.textContent = "نزّل الصوت مرة واحدة (حوالي ٣٨ ميجا)، وبعدها يشتغل من غير نت.";
     }
   }
 
@@ -323,7 +323,7 @@
     st.className = "note";
     st.id = "bulkState";
     st.style.marginTop = "10px";
-    st.textContent = "نزّل الصوت مرة واحدة، وبعدها يشتغل من غير نت.";
+    st.textContent = "نزّل الصوت مرة واحدة (حوالي ٣٨ ميجا)، وبعدها يشتغل من غير نت.";
 
     var bar = document.createElement("div");
     bar.id = "bulkBar";
