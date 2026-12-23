@@ -18,6 +18,10 @@ self.addEventListener('fetch', function (e) {
   if (req.method !== 'GET') return;
   var url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  /* التحميل الجماعي بيتخطّى كاش التطبيق: الصوت بيتحفظ في كاش خاص بيه */
+  if (req.headers.get('x-kotobi-bulk') === '1') { e.respondWith(fetch(req)); return; }
+  /* التحميل الجماعي بيتخطّى الكاش ده: التطبيق بيحفظ الصوت في كاش خاص بيه */
+  if (req.headers.get('x-kotobi-bulk') === '1') { e.respondWith(fetch(req)); return; }
   e.respondWith(caches.match(req, {ignoreSearch: true}).then(function (hit) {
     var net = fetch(req).then(function (res) {
       if (res && res.ok && res.type === 'basic') {
