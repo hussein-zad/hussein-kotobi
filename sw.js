@@ -1,7 +1,7 @@
 /* كتبي صوتية — service worker
    التطبيق بيشتغل من الكاش، والصوت كله محلي بيتحمّل في الخلفية بعد التفعيل
    (٤ ملفات بالتوازي، وبيكمّل من مكانه لو النت قطع). */
-var CACHE = 'kotobi-v12';
+var CACHE = 'kotobi-v13';
 
 var AUDIO_FILES = [
   'audio/ch-02.json',
